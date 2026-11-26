@@ -1,19 +1,16 @@
 // Copyright(c) 2026 grrimgrriefer & DZnnah, see LICENSE for details.
 
 #include "FirstPersonCharacter.h"
-
+#include "Components/StateTreeComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/World.h"
 #include "Forgotten/CustomGameplayTags.h"
 #include "Forgotten/Character/ConversableNPC.h"
-#include "Forgotten/SubSystems/MainStateTreeSubsystem.h"
 #include "Forgotten/Utils/AssertMacros.h"
 #include "Forgotten/Widgets/ConversationWidget.h"
-#include "StateTreeExecutionContext.h"
 #include "Forgotten/StateTree/Tasks/Player/FocusedConversationTask.h"
 #include "Forgotten/StateTree/Tasks/Player/Inspect3dTask.h"
 #include "Forgotten/StateTree/Tasks/Player/SeatedTask.h"
@@ -21,7 +18,7 @@
 
 AFirstPersonCharacter::AFirstPersonCharacter()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
@@ -30,6 +27,9 @@ AFirstPersonCharacter::AFirstPersonCharacter()
 	m_cameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComponent"));
 	m_cameraComponent->SetupAttachment(GetCapsuleComponent());
 	m_cameraComponent->bUsePawnControlRotation = true;
+
+	m_stateTreeComponent = CreateDefaultSubobject<UStateTreeComponent>(TEXT("StateTreeComponent"));
+	m_stateTreeComponent->SetStartLogicAutomatically(false);
 }
 void AFirstPersonCharacter::BeginPlay()
 {
@@ -60,35 +60,19 @@ void AFirstPersonCharacter::BeginPlay()
 	m_chatWidget->m_OnTextSubmitted.AddUObject(characterSubsystem, &UCharacterSubsystem::SubmitMessageFromPlayer);
 	m_chatWidget->m_OnTranscriptEntryCompleted.AddUObject(characterSubsystem, &UCharacterSubsystem::NotifyPlaybackComplete);
 	characterSubsystem->m_OnChatLoadingProgress.AddUObject(m_chatWidget.Get(), &UConversationWidget::UpdateLoadingProgress);
-	characterSubsystem->m_OnChatStarted.AddUObject(m_chatWidget.Get(),	&UConversationWidget::OnChatSessionStarted);
+	characterSubsystem->m_OnChatStarted.AddUObject(m_chatWidget.Get(), &UConversationWidget::OnChatSessionStarted);
 	characterSubsystem->m_OnTranscriptEntryAdded.AddUObject(m_chatWidget.Get(), &UConversationWidget::AddTranscriptEntry);
-	characterSubsystem->m_OnTranscriptChunkAdded.AddUObject( m_chatWidget.Get(), &UConversationWidget::AppendTranscriptChunk);
-	characterSubsystem->m_OnTranscriptEntryFinalized.AddUObject( m_chatWidget.Get(), &UConversationWidget::FinalizeTranscriptEntry);
+	characterSubsystem->m_OnTranscriptChunkAdded.AddUObject(m_chatWidget.Get(), &UConversationWidget::AppendTranscriptChunk);
+	characterSubsystem->m_OnTranscriptEntryFinalized.AddUObject(m_chatWidget.Get(), &UConversationWidget::FinalizeTranscriptEntry);
 
-	TryBindContextData(this);
-	TryBindContextData(characterSubsystem);
-
-	ASSERT_CHECK(m_stateTreeAsset);
-	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-	if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-	{
-		if (context.Start() == EStateTreeRunStatus::Running)
-		{
-			m_isStateTreeRunning = true;
-		}
-	}
+	ASSERT_CHECK(m_stateTreeComponent);
+	m_stateTreeComponent->StartLogic();
 }
 void AFirstPersonCharacter::EndPlay(const EEndPlayReason::Type endPlayReason)
 {
-	if (m_isStateTreeRunning)
+	if (m_stateTreeComponent)
 	{
-		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-		if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-		{
-			context.Stop();
-		}
-		m_isStateTreeRunning = false;
-		TryUnbindContextData(this);
+		m_stateTreeComponent->StopLogic(TEXT("Character EndPlay"));
 	}
 
 	if (m_chatWidget)
@@ -110,19 +94,7 @@ void AFirstPersonCharacter::EndPlay(const EEndPlayReason::Type endPlayReason)
 
 	Super::EndPlay(endPlayReason);
 }
-void AFirstPersonCharacter::Tick(const float deltaTime)
-{
-	Super::Tick(deltaTime);
 
-	if (m_isStateTreeRunning)
-	{
-		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-		if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-		{
-			context.Tick(deltaTime);
-		}
-	}
-}
 void AFirstPersonCharacter::SetupPlayerInputComponent(UInputComponent* playerInputComponent)
 {
 	Super::SetupPlayerInputComponent(playerInputComponent);
@@ -149,49 +121,37 @@ UCameraComponent* AFirstPersonCharacter::GetCameraComponent() const
 }
 void AFirstPersonCharacter::StartFocusedConversation(AConversableNPC* conversableNpc)
 {
-	if (!m_isStateTreeRunning || !IsValid(conversableNpc))
+	if (!IsValid(conversableNpc) || !m_stateTreeComponent || !m_stateTreeComponent->IsRunning())
 	{
 		return;
 	}
 
-	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-	if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-	{
-		FFocusedConversationPayload payload;
-		payload.m_ConversableNpc = conversableNpc;
-		context.SendEvent(TAG_State_Start_FocusedConversation, FConstStructView::Make(payload));
-	}
+	FFocusedConversationPayload payload;
+	payload.m_ConversableNpc = conversableNpc;
+	m_stateTreeComponent->SendStateTreeEvent(TAG_State_Start_FocusedConversation, FConstStructView::Make(payload));
 }
 void AFirstPersonCharacter::SitDown(AChairInteractable* chairInteractable)
 {
-	if (!m_isStateTreeRunning || !IsValid(chairInteractable))
+	if (!IsValid(chairInteractable) || !m_stateTreeComponent || !m_stateTreeComponent->IsRunning())
 	{
 		return;
 	}
 
-	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-	if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-	{
-		FSeatedPayload payload;
-		payload.m_Chair = chairInteractable;
-		context.SendEvent(TAG_State_Start_Seated, FConstStructView::Make(payload));
-	}
+	FSeatedPayload payload;
+	payload.m_Chair = chairInteractable;
+	m_stateTreeComponent->SendStateTreeEvent(TAG_State_Start_Seated, FConstStructView::Make(payload));
 }
 void AFirstPersonCharacter::Inspect3dInteractable(AGenericInspectable* genericInspectable)
 {
-	if (!m_isStateTreeRunning || !IsValid(genericInspectable))
+	if (!IsValid(genericInspectable) || !m_stateTreeComponent || !m_stateTreeComponent->IsRunning())
 	{
 		return;
 	}
 
-	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-	if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-	{
-		FInspect3dPayload payload;
-		payload.m_Inspectable = genericInspectable;
-		payload.m_PreviewOffset = FVector(45.0f, 0.0f, -8.0f);
-		context.SendEvent(TAG_State_Start_Inspect3d, FConstStructView::Make(payload));
-	}
+	FInspect3dPayload payload;
+	payload.m_Inspectable = genericInspectable;
+	payload.m_PreviewOffset = FVector(45.0f, 0.0f, -8.0f);
+	m_stateTreeComponent->SendStateTreeEvent(TAG_State_Start_Inspect3d, FConstStructView::Make(payload));
 }
 bool AFirstPersonCharacter::IsPlayerInRangeForChat()
 {
@@ -209,14 +169,6 @@ bool AFirstPersonCharacter::IsPlayerInRangeForChat()
 	}
 
 	return false;
-}
-bool AFirstPersonCharacter::TryBindContextData(UObject* data)
-{
-	return m_contextBinder.TryBindContextData(data);
-}
-bool AFirstPersonCharacter::TryUnbindContextData(UObject* data)
-{
-	return m_contextBinder.TryUnbindContextData(data);
 }
 void AFirstPersonCharacter::FocusChatInput()
 {
@@ -280,7 +232,7 @@ void AFirstPersonCharacter::Look(const FInputActionValue& value)
 	if (!Controller || Controller->IsLookInputIgnored())
 	{
 		return;
-	}
+}
 
 	const FVector2D lookAxisVector = value.Get<FVector2D>();
 	AddControllerYawInput(lookAxisVector.X);
@@ -343,19 +295,15 @@ void AFirstPersonCharacter::OnChatFocusLost()
 }
 void AFirstPersonCharacter::ExitCurrentActivity()
 {
-	if (m_chatWidget->IsInputFocused())
+	if (m_chatWidget && m_chatWidget->IsInputFocused())
 	{
 		m_chatWidget->UnfocusInput();
 		return;
 	}
 
-	if (m_isStateTreeRunning)
+	if (m_stateTreeComponent && m_stateTreeComponent->IsRunning())
 	{
-		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_stateTreeInstanceData);
-		if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-		{
-			context.SendEvent(TAG_State_Quit_CurrentActivity);
-		}
+		m_stateTreeComponent->SendStateTreeEvent(TAG_State_Quit_CurrentActivity);
 	}
 }
 UCharacterSubsystem* AFirstPersonCharacter::GetCharacterSubsystem(const bool allowNullptr) const

@@ -5,12 +5,11 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
-#include "StateTreeInstanceData.h"
 #include "Forgotten/Interactables/Implementations/ChairInteractable.h"
 #include "Forgotten/Interactables/Implementations/GenericInspectable.h"
-#include "StateTree/StateTreeContextBinder.h"
 #include "FirstPersonCharacter.generated.h"
 
+class UStateTreeComponent;
 class UCharacterSubsystem;
 class AConversableNPC;
 class UCameraComponent;
@@ -32,11 +31,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type endPlayReason) override;
-	virtual void Tick(const float deltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* playerInputComponent) override;
-
-	bool TryBindContextData(UObject* data);
-	bool TryUnbindContextData(UObject* data);
 
 	void FocusChatInput();
 	void UnfocusChatInput();
@@ -47,8 +42,8 @@ public:
 	void Inspect3dInteractable(AGenericInspectable* genericInspectable);
 
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "StateTree", meta = (RequiredAssetDataTags = "Schema=UPlayerStateTreeSchema"))
-	TObjectPtr<UStateTree> m_stateTreeAsset;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "StateTree")
+	TObjectPtr<UStateTreeComponent> m_stateTreeComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> m_cameraComponent;
@@ -88,10 +83,4 @@ private:
 	void ExitCurrentActivity();
 
 	UCharacterSubsystem* GetCharacterSubsystem(const bool allowNullptr = false) const;
-
-	UPROPERTY()
-	FStateTreeInstanceData m_stateTreeInstanceData;
-
-	StateTreeContextBinder m_contextBinder;
-	bool m_isStateTreeRunning = false;
 };

@@ -44,7 +44,6 @@ EStateTreeRunStatus FFocusedConversationTask::EnterState(FStateTreeExecutionCont
 	moveComp->SetMovementMode(MOVE_None);
 	playerController->SetIgnoreMoveInput(true);
 
-	playerCharacter->TryBindContextData(conversableNpc);
 	characterSubsystem->TryStartConversation(conversableNpc);
 	playerCharacter->FocusChatInput();
 
@@ -59,11 +58,6 @@ void FFocusedConversationTask::ExitState(FStateTreeExecutionContext& context, co
 
 	if (playerCharacter)
 	{
-		if (conversableNpc)
-		{
-			playerCharacter->TryUnbindContextData(conversableNpc);
-		}
-
 		if (APlayerController* playerController = Cast<APlayerController>(playerCharacter->GetController()))
 		{
 			playerController->SetIgnoreMoveInput(false);
