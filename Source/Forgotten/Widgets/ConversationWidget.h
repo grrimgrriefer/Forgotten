@@ -47,6 +47,7 @@ public:
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& myGeometry, float inDeltaTime) override;
 	virtual void OnAnimationFinished_Implementation(const UWidgetAnimation* animation) override;
 
 	UPROPERTY(meta = (BindWidget))
@@ -71,6 +72,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "UI effects")
 	float m_unfocusedInputOpacity = 0.4f;
 
+	UPROPERTY(EditAnywhere, Category = "UI Streaming")
+	float m_streamingFlushInterval = 0.066f;
+	UPROPERTY(EditAnywhere, Category = "UI Streaming")
+	int32 m_maxTranscriptHistory = 100;
+
 	UPROPERTY(EditAnywhere, Category = "UI Localization")
 	FText m_outOfRangeMessage;
 
@@ -84,6 +90,8 @@ private:
 	void SubmitCurrentInputText(const FText& text);
 	void ClearInputFieldAndSetLowOpacity() const;
 	void ResetStreamingState();
+	void FlushStreamingText();
+	UTextBlock* AcquireTextBlock();
 
 	UFUNCTION()
 	void OnInputTextCommitted(const FText& text, ETextCommit::Type commitMethod);
@@ -92,6 +100,13 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> m_activeStreamingTextBlock = nullptr;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> m_textBlockPool;
+
 	FString m_activeStreamingMessageId;
 	FString m_activeStreamingAccumulatedText;
+	FText m_activeStreamingSpeakerName;
+
+	float m_streamingTimeSinceLastFlush = 0.0f;
+	bool m_isStreamingDirty = false;
 };

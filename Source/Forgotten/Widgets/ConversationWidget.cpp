@@ -41,16 +41,13 @@ void UConversationWidget::AddTranscriptEntry(const FText& speakerName, const FTe
 {
 	ResetStreamingState();
 
-	const FText formattedText = FText::Format(NSLOCTEXT("Conversation", "TranscriptFormat", "{0}: {1}"),speakerName, messageText);
+	const FText formattedText = FText::Format( NSLOCTEXT("Conversation", "TranscriptFormat", "{0}: {1}"), speakerName, messageText);
 
-	UTextBlock* newEntry = WidgetTree->ConstructWidget<UTextBlock>();
-
+	UTextBlock* newEntry = AcquireTextBlock();
 	ASSERT_CHECK(newEntry);
 	newEntry->SetText(formattedText);
-	newEntry->SetAutoWrapText(true);
 
 	ASSERT_CHECK(m_transcriptScrollBox);
-	m_transcriptScrollBox->AddChild(newEntry);
 	m_transcriptScrollBox->ScrollToEnd();
 
 	SetTranscriptVisibility(true);
@@ -66,27 +63,22 @@ void UConversationWidget::AppendTranscriptChunk(const FText& speakerName, const 
 	{
 		ResetStreamingState();
 
-		UTextBlock* newEntry = WidgetTree->ConstructWidget<UTextBlock>();
+		UTextBlock* newEntry = AcquireTextBlock();
 		ASSERT_CHECK(newEntry);
-		newEntry->SetAutoWrapText(true);
-
-		ASSERT_CHECK(m_transcriptScrollBox);
-		m_transcriptScrollBox->AddChild(newEntry);
 
 		m_activeStreamingTextBlock = newEntry;
 		m_activeStreamingMessageId = messageId;
+		m_activeStreamingSpeakerName = speakerName;
 		m_activeStreamingAccumulatedText = chunkText;
+		m_isStreamingDirty = true;
+
+		FlushStreamingText();
 	}
 	else
 	{
 		m_activeStreamingAccumulatedText += chunkText;
+		m_isStreamingDirty = true;
 	}
-
-	const FText formattedText = FText::Format(NSLOCTEXT("Conversation", "TranscriptFormat", "{0}: {1}"), speakerName,	FText::FromString(m_activeStreamingAccumulatedText));
-	m_activeStreamingTextBlock->SetText(formattedText);
-
-	ASSERT_CHECK(m_transcriptScrollBox);
-	m_transcriptScrollBox->ScrollToEnd();
 
 	SetTranscriptVisibility(true);
 }
@@ -94,6 +86,7 @@ void UConversationWidget::FinalizeTranscriptEntry(const FString& messageId)
 {
 	if (m_activeStreamingMessageId == messageId)
 	{
+		FlushStreamingText();
 		ResetStreamingState();
 	}
 
@@ -215,7 +208,22 @@ void UConversationWidget::NativeDestruct()
 		m_inputTextBox->OnTextCommitted.RemoveAll(this);
 	}
 
+	m_textBlockPool.Empty();
+
 	Super::NativeDestruct();
+}
+void UConversationWidget::NativeTick(const FGeometry& myGeometry, float inDeltaTime)
+{
+	Super::NativeTick(myGeometry, inDeltaTime);
+
+	if (m_isStreamingDirty)
+	{
+		m_streamingTimeSinceLastFlush += inDeltaTime;
+		if (m_streamingTimeSinceLastFlush >= m_streamingFlushInterval)
+		{
+			FlushStreamingText();
+		}
+	}
 }
 void UConversationWidget::OnAnimationFinished_Implementation(const UWidgetAnimation* animation)
 {
@@ -267,9 +275,72 @@ void UConversationWidget::ClearInputFieldAndSetLowOpacity() const
 }
 void UConversationWidget::ResetStreamingState()
 {
+	if (m_isStreamingDirty)
+	{
+		FlushStreamingText();
+	}
+
 	m_activeStreamingTextBlock = nullptr;
 	m_activeStreamingMessageId.Empty();
 	m_activeStreamingAccumulatedText.Empty();
+	m_activeStreamingSpeakerName = FText::GetEmpty();
+	m_isStreamingDirty = false;
+	m_streamingTimeSinceLastFlush = 0.0f;
+}
+void UConversationWidget::FlushStreamingText()
+{
+	if (!m_isStreamingDirty || !m_activeStreamingTextBlock)
+	{
+		return;
+	}
+
+	const FText formattedText = FText::Format(
+		NSLOCTEXT("Conversation", "TranscriptFormat", "{0}: {1}"),
+		m_activeStreamingSpeakerName,
+		FText::FromString(m_activeStreamingAccumulatedText)
+	);
+
+	m_activeStreamingTextBlock->SetText(formattedText);
+
+	ASSERT_CHECK(m_transcriptScrollBox);
+	m_transcriptScrollBox->ScrollToEnd();
+
+	m_isStreamingDirty = false;
+	m_streamingTimeSinceLastFlush = 0.0f;
+}
+UTextBlock* UConversationWidget::AcquireTextBlock()
+{
+	ASSERT_CHECK_RETURN(m_transcriptScrollBox, nullptr);
+
+	if (m_maxTranscriptHistory > 0 && m_transcriptScrollBox->GetChildrenCount() >= m_maxTranscriptHistory)
+	{
+		if (UWidget* oldestWidget = m_transcriptScrollBox->GetChildAt(0))
+		{
+			m_transcriptScrollBox->RemoveChildAt(0);
+			if (UTextBlock* oldestTextBlock = Cast<UTextBlock>(oldestWidget))
+			{
+				oldestTextBlock->SetText(FText::GetEmpty());
+				m_textBlockPool.Add(oldestTextBlock);
+			}
+		}
+	}
+
+	UTextBlock* textBlock = nullptr;
+	if (m_textBlockPool.Num() > 0)
+	{
+		textBlock = m_textBlockPool.Pop();
+		textBlock->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	}
+	else
+	{
+		ASSERT_CHECK_RETURN(WidgetTree, nullptr);
+		textBlock = WidgetTree->ConstructWidget<UTextBlock>();
+		ASSERT_CHECK_RETURN(textBlock, nullptr);
+		textBlock->SetAutoWrapText(true);
+	}
+
+	m_transcriptScrollBox->AddChild(textBlock);
+	return textBlock;
 }
 void UConversationWidget::OnInputTextCommitted(const FText& text, ETextCommit::Type commitMethod)
 {
