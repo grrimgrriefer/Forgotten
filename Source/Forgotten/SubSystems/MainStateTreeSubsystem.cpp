@@ -19,16 +19,7 @@ void UMainStateTreeSubsystem::Initialize(FSubsystemCollectionBase& collection)
 void UMainStateTreeSubsystem::Deinitialize()
 {
 	FGameModeEvents::GameModePostLoginEvent.RemoveAll(this);
-	if (m_isRunning && IsValid(m_stateTreeAsset))
-	{
-		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
-		if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
-		{
-			context.Stop();
-		}
-		m_isRunning = false;
-		UE_LOGFMT(ForgottenLog, Log, "[{0}] {1}: StateTree stopped.", StaticClass()->GetName(), GetNameSafe(this));
-	}
+	StopStateTree();
 	Super::Deinitialize();
 }
 #pragma endregion UGameInstanceSubsystem
@@ -49,11 +40,10 @@ void UMainStateTreeSubsystem::Tick(const float deltaTime)
 		return;
 	}
 
-	ASSERT_CHECK(IsValid(m_stateTreeAsset));
 	if (m_isRunning && IsValid(m_stateTreeAsset))
 	{
 		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
-		if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
+		if (SetContextRequirements(context))
 		{
 			context.Tick(deltaTime);
 		}
@@ -88,42 +78,26 @@ bool UMainStateTreeSubsystem::TrySendFlowEvent(const FGameplayTag tag)
 
 	ASSERT_CHECK_RETURN(world, false);
 	ASSERT_CHECK_RETURN(!world->IsPreparingMapChange(),
-						false,
-						TEXT("UMainStateTreeSubsystem: Level is being changed while sending a flowevent, this should not happen."));
+		false,
+		TEXT("UMainStateTreeSubsystem: Level is being changed while sending a flow event."));
 	ASSERT_CHECK_RETURN(IsValid(m_stateTreeAsset), false);
 
 	if (m_isRunning && world && !world->IsPreparingMapChange() && IsValid(m_stateTreeAsset))
 	{
-		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
 		m_instanceData.GetMutableEventQueue().SendEvent(this, tag);
 		return true;
 	}
 	return false;
 }
-bool UMainStateTreeSubsystem::TryBindContextData(UObject* data)
+void UMainStateTreeSubsystem::StartStateTree()
 {
-	return m_contextBinder.TryBindContextData(data);
-}
-bool UMainStateTreeSubsystem::TryUnbindContextData(UObject* data)
-{
-	return m_contextBinder.TryUnbindContextData(data);
-}
-void UMainStateTreeSubsystem::OnGameModePostLoginEvent(AGameModeBase* gameMode, APlayerController* newPlayer)
-{
-	if (m_isRunning)
+	if (m_isRunning || !IsValid(m_stateTreeAsset))
 	{
 		return;
 	}
 
-	ASSERT_CHECK(IsValid(m_stateTreeAsset));
-	if (!IsValid(m_stateTreeAsset))
-	{
-		return;
-	}
-
-	TryBindContextData(this);
 	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
-	if (m_contextBinder.SetContextRequirements(context, m_stateTreeAsset, this))
+	if (SetContextRequirements(context))
 	{
 		if (context.Start() == EStateTreeRunStatus::Running)
 		{
@@ -131,4 +105,57 @@ void UMainStateTreeSubsystem::OnGameModePostLoginEvent(AGameModeBase* gameMode, 
 			UE_LOGFMT(ForgottenLog, Log, "[{0}] {1}: StateTree started.", StaticClass()->GetName(), GetNameSafe(this));
 		}
 	}
+}
+void UMainStateTreeSubsystem::StopStateTree()
+{
+	if (!m_isRunning || !IsValid(m_stateTreeAsset))
+	{
+		return;
+	}
+
+	FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
+	if (SetContextRequirements(context))
+	{
+		context.Stop();
+	}
+	m_isRunning = false;
+	UE_LOGFMT(ForgottenLog, Log, "[{0}] {1}: StateTree stopped.", StaticClass()->GetName(), GetNameSafe(this));
+}
+bool UMainStateTreeSubsystem::SetContextRequirements(FStateTreeExecutionContext& context) const
+{
+	if (!context.IsValid() || !m_stateTreeAsset)
+	{
+		return false;
+	}
+
+	context.SetContextDataByName(
+		UMainStateTreeSchema::MAIN_STATE_TREE_SUBSYSTEM_BINDING_NAME,
+		FStateTreeDataView(StaticClass(), const_cast<UMainStateTreeSubsystem*>(this))
+	);
+
+	context.SetCollectExternalDataCallback(
+		FOnCollectStateTreeExternalData::CreateUObject(this, &UMainStateTreeSubsystem::CollectExternalData)
+	);
+
+	return context.AreContextDataViewsValid();
+}
+bool UMainStateTreeSubsystem::CollectExternalData(
+	const FStateTreeExecutionContext& context,
+	const UStateTree* stateTree,
+	TArrayView<const FStateTreeExternalDataDesc> externalDataDescs,
+	TArrayView<FStateTreeDataView> outDataViews) const
+{
+	for (int32 i = 0; i < externalDataDescs.Num(); ++i)
+	{
+		const FStateTreeExternalDataDesc& desc = externalDataDescs[i];
+		if (desc.Struct == StaticClass())
+		{
+			outDataViews[i] = FStateTreeDataView(StaticClass(), const_cast<UMainStateTreeSubsystem*>(this));
+		}
+	}
+	return true;
+}
+void UMainStateTreeSubsystem::OnGameModePostLoginEvent(AGameModeBase* gameMode, APlayerController* newPlayer)
+{
+	StartStateTree();
 }

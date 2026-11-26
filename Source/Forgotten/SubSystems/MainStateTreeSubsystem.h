@@ -5,9 +5,7 @@
 #include "CoreMinimal.h"
 #include "Tickable.h"
 #include "StateTreeInstanceData.h"
-#include "Engine/World.h"
 #include "GameplayTagContainer.h"
-#include "StateTree/StateTreeContextBinder.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "MainStateTreeSubsystem.generated.h"
 
@@ -41,20 +39,26 @@ public:
 #pragma endregion FTickableGameObject
 
 	bool TrySendFlowEvent(const FGameplayTag tag);
-	bool TryBindContextData(UObject* data);
-	bool TryUnbindContextData(UObject* data);
 
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Settings", meta=(RequiredAssetDataTags="Schema=UMainStateTreeSchema"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Settings", meta = (RequiredAssetDataTags = "Schema=UMainStateTreeSchema"))
 	TObjectPtr<UStateTree> m_stateTreeAsset;
 
 private:
+	void StartStateTree();
+	void StopStateTree();
+	bool SetContextRequirements(FStateTreeExecutionContext& context) const;
+	bool CollectExternalData(
+		const FStateTreeExecutionContext& context,
+		const UStateTree* stateTree,
+		TArrayView<const FStateTreeExternalDataDesc> externalDataDescs,
+		TArrayView<FStateTreeDataView> outDataViews) const;
+
 	void OnGameModePostLoginEvent(AGameModeBase* gameMode, APlayerController* newPlayer);
 
 	UPROPERTY()
 	FStateTreeInstanceData m_instanceData;
 
-	StateTreeContextBinder m_contextBinder;
 	uint32 m_lastFrameNumberWeTicked = INDEX_NONE;
 	bool m_isRunning = false;
 };
