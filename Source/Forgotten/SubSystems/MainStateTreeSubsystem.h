@@ -55,10 +55,13 @@ private:
 		TArrayView<FStateTreeDataView> outDataViews) const;
 
 	void OnGameModePostLoginEvent(AGameModeBase* gameMode, APlayerController* newPlayer);
+	void OnPreLoadMap(const FString& MapName);
+	void OnPostLoadMapWithWorld(UWorld* LoadedWorld);
 
 	UPROPERTY()
 	FStateTreeInstanceData m_instanceData;
 
 	uint32 m_lastFrameNumberWeTicked = INDEX_NONE;
 	bool m_isRunning = false;
+	bool m_isTransitioningMap = false;
 };

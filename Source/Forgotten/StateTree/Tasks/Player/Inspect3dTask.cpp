@@ -37,16 +37,16 @@ EStateTreeRunStatus FInspect3dTask::EnterState(FStateTreeExecutionContext& conte
 	UCharacterMovementComponent* moveComp = player->GetCharacterMovement();
 	ASSERT_CHECK_RETURN(moveComp, EStateTreeRunStatus::Failed);
 
+	UStaticMesh* inspectMesh = interactable->GetInspectMesh();
+	ASSERT_CHECK_RETURN(inspectMesh, EStateTreeRunStatus::Failed);
+	UStaticMeshComponent* previewComp = NewObject<UStaticMeshComponent>(player, TEXT("InspectPreviewMesh"));
+	ASSERT_CHECK_RETURN(previewComp, EStateTreeRunStatus::Failed);
+
 	moveComp->SetMovementMode(MOVE_None);
 	playerController->SetIgnoreMoveInput(true);
 	playerController->SetIgnoreLookInput(true);
 
 	interactable->SetIsBeingInspected(true);
-
-	UStaticMesh* inspectMesh = interactable->GetInspectMesh();
-	ASSERT_CHECK_RETURN(inspectMesh, EStateTreeRunStatus::Failed);
-	UStaticMeshComponent* previewComp = NewObject<UStaticMeshComponent>(player, TEXT("InspectPreviewMesh"));
-	ASSERT_CHECK_RETURN(previewComp, EStateTreeRunStatus::Failed);
 
 	previewComp->SetStaticMesh(inspectMesh);
 	previewComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);

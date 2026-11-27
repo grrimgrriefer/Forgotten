@@ -15,10 +15,14 @@ void UMainStateTreeSubsystem::Initialize(FSubsystemCollectionBase& collection)
 {
 	Super::Initialize(collection);
 	FGameModeEvents::GameModePostLoginEvent.AddUObject(this, &UMainStateTreeSubsystem::OnGameModePostLoginEvent);
+	FCoreUObjectDelegates::PreLoadMap.AddUObject(this, &UMainStateTreeSubsystem::OnPreLoadMap);
+	FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UMainStateTreeSubsystem::OnPostLoadMapWithWorld);
 }
 void UMainStateTreeSubsystem::Deinitialize()
 {
 	FGameModeEvents::GameModePostLoginEvent.RemoveAll(this);
+	FCoreUObjectDelegates::PreLoadMap.RemoveAll(this);
+	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
 	StopStateTree();
 	Super::Deinitialize();
 }
@@ -35,12 +39,7 @@ void UMainStateTreeSubsystem::Tick(const float deltaTime)
 	m_lastFrameNumberWeTicked = GFrameCounter;
 
 	const UWorld* world = GetWorld();
-	if (!world || world->IsPreparingMapChange())
-	{
-		return;
-	}
-
-	if (m_isRunning && IsValid(m_stateTreeAsset))
+	if (m_isRunning && !m_isTransitioningMap && world && !world->IsPreparingMapChange() && IsValid(m_stateTreeAsset))
 	{
 		FStateTreeExecutionContext context(*this, *m_stateTreeAsset, m_instanceData);
 		if (SetContextRequirements(context))
@@ -82,7 +81,7 @@ bool UMainStateTreeSubsystem::TrySendFlowEvent(const FGameplayTag tag)
 		TEXT("UMainStateTreeSubsystem: Level is being changed while sending a flow event."));
 	ASSERT_CHECK_RETURN(IsValid(m_stateTreeAsset), false);
 
-	if (m_isRunning && world && !world->IsPreparingMapChange() && IsValid(m_stateTreeAsset))
+	if (m_isRunning && !m_isTransitioningMap && world && !world->IsPreparingMapChange() && IsValid(m_stateTreeAsset))
 	{
 		m_instanceData.GetMutableEventQueue().SendEvent(this, tag);
 		return true;
@@ -158,4 +157,12 @@ bool UMainStateTreeSubsystem::CollectExternalData(
 void UMainStateTreeSubsystem::OnGameModePostLoginEvent(AGameModeBase* gameMode, APlayerController* newPlayer)
 {
 	StartStateTree();
+}
+void UMainStateTreeSubsystem::OnPreLoadMap(const FString& MapName)
+{
+	m_isTransitioningMap = true;
+}
+void UMainStateTreeSubsystem::OnPostLoadMapWithWorld(UWorld* LoadedWorld)
+{
+	m_isTransitioningMap = false;
 }

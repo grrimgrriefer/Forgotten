@@ -15,24 +15,24 @@ bool AGenericInspectable::CanInteract(ACharacter* instigator) const
 {
 	return AInteractable::CanInteract(instigator) && !m_isBeingInspected;
 }
-void AGenericInspectable::OnPlayerInteract(AFirstPersonCharacter* player)
-{
-	ASSERT_CHECK(player);
 
-	m_isBeingInspected = true;
-	player->Inspect3dInteractable(this);
-}
 void AGenericInspectable::SetIsBeingInspected(const bool isBeingInspected)
 {
 	m_isBeingInspected = isBeingInspected;
 }
 UStaticMesh* AGenericInspectable::GetInspectMesh() const
 {
-	ASSERT_CHECK_RETURN(m_isBeingInspected, nullptr);
+	ASSERT_CHECK_RETURN(m_meshComp, nullptr);
 	return m_meshComp->GetStaticMesh();
 }
 FVector AGenericInspectable::GetInspectScale() const
 {
 	ASSERT_CHECK_RETURN(m_meshComp, FVector::OneVector);
 	return m_meshComp->GetComponentScale();
+}
+void AGenericInspectable::OnPlayerInteract(AFirstPersonCharacter* player)
+{
+	ASSERT_CHECK(player);
+
+	player->Inspect3dInteractable(this);
 }

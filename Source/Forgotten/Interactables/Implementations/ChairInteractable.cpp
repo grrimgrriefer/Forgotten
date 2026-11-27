@@ -18,14 +18,13 @@ FText AChairInteractable::GetInteractionUiMessage(ACharacter* instigator) const
 {
 	return m_isOccupied ? m_OccupiedPrompt : m_sitUserPrompt;
 }
+void AChairInteractable::SetIsOccupied(const bool isOccupied)
+{
+	m_isOccupied = isOccupied;
+}
 void AChairInteractable::OnPlayerInteract(AFirstPersonCharacter* player)
 {
 	ASSERT_CHECK(player);
 
-	m_isOccupied = true;
 	player->SitDown(this);
-}
-void AChairInteractable::SetIsOccupied(const bool isOccupied)
-{
-	m_isOccupied = isOccupied;
 }
