@@ -58,10 +58,6 @@ protected:
 	TObjectPtr<USphereComponent> m_chatRangeSphere;
 
 private:
-	void RegisterCharacter(const FVoxtaCharacterData& voxtaCharData);
-	void OnVoxtaCharactersLoaded(const TConstArrayView<FVoxtaCharacterData>& loadedCharacters);
-	void UnsubscribeFromVoxtaClient();
-
 	UFUNCTION()
 	void OnChatRangeBeginOverlap(
 		UPrimitiveComponent* overlappedComp,
@@ -70,6 +66,4 @@ private:
 		int32 otherBodyIndex,
 		bool bFromSweep,
 		const FHitResult& sweepResult);
-
-	FDelegateHandle m_charactersLoadedHandle;
 };

@@ -7,7 +7,6 @@
 #include "Engine/World.h"
 #include "Forgotten/Character/FirstPersonCharacter.h"
 #include "Forgotten/Utils/AssertMacros.h"
-#include "Interfaces/VoxtaClient.h"
 #include "SubSystems/CharacterSubsystem.h"
 
 AConversableNPC::AConversableNPC()
@@ -37,28 +36,15 @@ void AConversableNPC::BeginPlay()
 
 	ASSERT_CHECK(!m_characterId.IsEmpty(), TEXT("Conversable NPC has no character ID assigned."));
 
-	IVoxtaClient* voxtaClient = IVoxtaClient::Get(GetWorld());
-	ASSERT_CHECK(voxtaClient);
+	const UWorld* world = GetWorld();
+	ASSERT_CHECK(world);
 
-	const TConstArrayView<FVoxtaCharacterData> availableCharacters = voxtaClient->GetAvailableCharacters();
-	if (availableCharacters.IsEmpty())
-	{
-		m_charactersLoadedHandle = voxtaClient->OnCharactersLoaded().AddUObject(
-			this,
-			&AConversableNPC::OnVoxtaCharactersLoaded
-		);
-	}
-	else
-	{
-		const FVoxtaCharacterData* charData = voxtaClient->TryGetCharacterById(m_characterId);
-		ASSERT_CHECK(charData, TEXT("Configured character ID was not found in available VoxtaServer characters."));
-		RegisterCharacter(*charData);
-	}
+	UCharacterSubsystem* characterSubsystem = world->GetSubsystem<UCharacterSubsystem>();
+	ASSERT_CHECK(characterSubsystem);
+	characterSubsystem->TryRegisterNPC(this, m_characterId);
 }
 void AConversableNPC::EndPlay(const EEndPlayReason::Type endPlayReason)
 {
-	UnsubscribeFromVoxtaClient();
-
 	if (const UWorld* world = GetWorld())
 	{
 		if (UCharacterSubsystem* characterSubsystem = world->GetSubsystem<UCharacterSubsystem>())
@@ -128,36 +114,6 @@ float AConversableNPC::GetMaxChatDistance() const
 const FString& AConversableNPC::GetCharacterId() const
 {
 	return m_characterId;
-}
-void AConversableNPC::RegisterCharacter(const FVoxtaCharacterData& voxtaCharData)
-{
-	const UWorld* world = GetWorld();
-	ASSERT_CHECK(world);
-
-	UCharacterSubsystem* characterSubsystem = world->GetSubsystem<UCharacterSubsystem>();
-	ASSERT_CHECK(characterSubsystem);
-	characterSubsystem->TryRegisterNPC(this, voxtaCharData);
-}
-void AConversableNPC::OnVoxtaCharactersLoaded(const TConstArrayView<FVoxtaCharacterData>& loadedCharacters)
-{
-	UnsubscribeFromVoxtaClient();
-
-	IVoxtaClient* voxtaClient = IVoxtaClient::Get(GetWorld());
-	ASSERT_CHECK(voxtaClient);
-	const FVoxtaCharacterData* charData = voxtaClient->TryGetCharacterById(m_characterId);
-	ASSERT_CHECK(charData, TEXT("Configured character ID was not found in loaded Voxta characters."));
-	RegisterCharacter(*charData);
-}
-void AConversableNPC::UnsubscribeFromVoxtaClient()
-{
-	if (m_charactersLoadedHandle.IsValid())
-	{
-		if (IVoxtaClient* voxtaClient = IVoxtaClient::Get(GetWorld()))
-		{
-			voxtaClient->OnCharactersLoaded().Remove(m_charactersLoadedHandle);
-		}
-		m_charactersLoadedHandle.Reset();
-	}
 }
 void AConversableNPC::OnChatRangeBeginOverlap(
 	UPrimitiveComponent* overlappedComp,
