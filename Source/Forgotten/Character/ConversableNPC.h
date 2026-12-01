@@ -8,6 +8,7 @@
 #include "Interfaces/VoxtaCharacter.h"
 #include "ConversableNPC.generated.h"
 
+class UAudioComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 struct FVoxtaCharacterData;
@@ -37,6 +38,7 @@ public:
 
 #pragma region IVoxtaCharacter
 	virtual void OnRegistered(const FVoxtaCharacterData& voxtaCharData) override;
+	virtual UAudioComponent* GetVoiceAudioComponent() const override;
 #pragma endregion IVoxtaCharacter
 
 	bool IsInRangeForChat(const ACharacter* other) const;
@@ -46,6 +48,8 @@ public:
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> m_placeholderMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UAudioComponent> m_voiceAudioComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "CharacterInfo")
 	FString m_characterId;

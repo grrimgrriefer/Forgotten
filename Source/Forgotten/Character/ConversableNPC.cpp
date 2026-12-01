@@ -2,6 +2,7 @@
 
 #include "ConversableNPC.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
@@ -22,6 +23,10 @@ AConversableNPC::AConversableNPC()
 	m_chatRangeSphere->SetSphereRadius(m_maxChatDistance);
 	m_chatRangeSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
 	m_chatRangeSphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+
+	m_voiceAudioComponent = CreateDefaultSubobject<UAudioComponent>(TEXT("VoiceAudioComponent"));
+	m_voiceAudioComponent->SetupAttachment(RootComponent);
+	m_voiceAudioComponent->bAutoActivate = false;
 }
 
 
@@ -93,6 +98,10 @@ USceneComponent* AConversableNPC::GetInteractionPoint() const
 void AConversableNPC::OnRegistered(const FVoxtaCharacterData& voxtaCharData)
 {
 	// TODO: something? idk what yet
+}
+UAudioComponent* AConversableNPC::GetVoiceAudioComponent() const
+{
+	return m_voiceAudioComponent;
 }
 #pragma endregion IVoxtaCharacter
 
